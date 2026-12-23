@@ -2663,7 +2663,7 @@ body.drag-over::after {
     box-shadow: 0 3px 0 var(--coral-lip), 0 6px 14px rgba(112, 6, 32, 0.45);
   }
   .trick-banner {
-    top: 84px;
+    top: 118px;
     max-width: calc(100vw - 24px);
     padding: 6px 14px 7px;
     border-width: 2.5px;

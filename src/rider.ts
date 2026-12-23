@@ -771,15 +771,6 @@ function buildBobsledGroup(
   const grp = new Group();
   const darkCarbonMat = new MeshStandardMaterial({ color: 0x131924, roughness: 0.46, metalness: 0.45 });
   const padMat = new MeshStandardMaterial({ color: 0x1b2230, roughness: 0.88, metalness: 0.05 });
-  const glassMat = new MeshPhysicalMaterial({
-    color: 0x091d38,
-    roughness: 0.06,
-    metalness: 0.28,
-    clearcoat: 1.0,
-    transparent: true,
-    opacity: 0.72,
-    side: DoubleSide,
-  });
   const glowTailMat = new MeshStandardMaterial({
     color: 0xff3b52,
     emissive: 0xff1e38,
@@ -807,16 +798,7 @@ function buildBobsledGroup(
   headRestPad.rotation.x = -0.14;
   grp.add(seatBack, headRestPad);
 
-  // 3) Curved flush smoked polycarbonate F1 windscreen molded onto the front cockpit cowling
-  const visor = new Mesh(
-    new CylinderGeometry(0.31, 0.34, 0.16, 20, 1, true, Math.PI * 0.66, Math.PI * 0.68),
-    glassMat,
-  );
-  visor.position.set(0, 0.635, -0.26);
-  visor.rotation.x = -0.42;
-  grp.add(visor);
-
-  // Cockpit dash telemetry strip right behind the windscreen
+  // 3) Flush cockpit dash telemetry strip (authentic open Olympic Monobob cowling — zero boxy glass pane!)
   const dashStrip = new Mesh(new BoxGeometry(0.26, 0.022, 0.04), dashGlowMat);
   dashStrip.position.set(0, 0.565, -0.35);
   grp.add(dashStrip);
