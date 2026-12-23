@@ -89,6 +89,31 @@ const dangerPill = $('danger-pill');
 const weaponHud = $('weapon-hud');
 const weaponName = $('weapon-name');
 const weaponAmmo = $('weapon-ammo');
+const overlayLoading = document.getElementById('overlay-loading');
+const loadingBarFill = document.getElementById('loading-bar-fill');
+const loadingStatus = document.getElementById('loading-status');
+const loadingPct = document.getElementById('loading-pct');
+
+// Block mobile double-tap zoom & iOS Safari pinch-to-zoom without breaking button clicks!
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+for (const evt of ['gesturestart', 'gesturechange', 'gestureend'] as const) {
+  document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+}
+let lastTouchEndMs = 0;
+document.addEventListener(
+  'touchend',
+  (e) => {
+    const now = performance.now();
+    const target = e.target as HTMLElement | null;
+    const isInteractive = !!target?.closest('button, label, input, a');
+    if (!isInteractive && now - lastTouchEndMs <= 320) {
+      e.preventDefault();
+    }
+    lastTouchEndMs = now;
+  },
+  { passive: false },
+);
+
 const btnModeRace = $('btn-mode-race');
 const btnModeEndless = $('btn-mode-endless');
 const btnModeCombat = $('btn-mode-combat');
@@ -678,6 +703,7 @@ function resumeRun(): void {
 }
 
 function startRun(): void {
+  if (!assetsReady) return;
   const endless = isEndlessLike();
   const isCombat = gameMode === 'combat';
   const isJumps = gameMode === 'jumps';
@@ -827,12 +853,74 @@ function onFinish(): void {
 
 loadSeed(seed);
 
+// Real Asset Preloader: keep #overlay-start hidden until ALL 3D models, PBR textures, HDRI, fonts & audio finish loading!
+let assetsReady = false;
+{
+  const totalSteps = 10; // 8 renderer asset groups + audio + fonts
+  let doneSteps = 0;
+  let finished = false;
+  const setProgress = (label: string) => {
+    const pct = Math.min(100, Math.round((doneSteps / totalSteps) * 100));
+    if (loadingBarFill) loadingBarFill.style.width = `${Math.max(6, pct)}%`;
+    if (loadingPct) loadingPct.textContent = `${pct}%`;
+    if (loadingStatus) loadingStatus.textContent = label;
+  };
+  const revealLobby = () => {
+    if (finished) return;
+    finished = true;
+    assetsReady = true;
+    doneSteps = totalSteps;
+    setProgress('Готово к спуску!');
+    // Let WebGL render 2 full frames with loaded textures & Michelle before revealing the Start lobby
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (mode === 'title') {
+          overlayStart.hidden = false;
+        }
+        if (overlayLoading) {
+          overlayLoading.classList.add('done');
+          window.setTimeout(() => {
+            overlayLoading.hidden = true;
+          }, 380);
+        }
+      });
+    });
+  };
+
+  setProgress('Загружаем 3D-модели и текстуры…');
+  const pRenderer = renderer.whenReady((_loaded, _total, label) => {
+    doneSteps++;
+    setProgress(`Загружено: ${label}`);
+  });
+  const pAudio = audio
+    .preloadAssets()
+    .catch(() => {})
+    .finally(() => {
+      doneSteps++;
+      setProgress('Загружено: звук и музыка');
+    });
+  const pFonts = (document.fonts?.ready ?? Promise.resolve())
+    .catch(() => {})
+    .finally(() => {
+      doneSteps++;
+      setProgress('Загружено: шрифты и интерфейс');
+    });
+
+  // Safety 25s cap so ultra-slow connections never get stuck permanently
+  const safetyTimer = window.setTimeout(revealLobby, 25000);
+  Promise.all([pRenderer, pAudio, pFonts]).then(() => {
+    window.clearTimeout(safetyTimer);
+    revealLobby();
+  });
+}
+
 // UI Events
 btnModeRace.addEventListener('click', () => setGameMode('race'));
 btnModeEndless.addEventListener('click', () => setGameMode('endless'));
 btnModeCombat.addEventListener('click', () => setGameMode('combat'));
 btnModeJumps.addEventListener('click', () => setGameMode('jumps'));
 btnStart.addEventListener('click', () => {
+  if (!assetsReady) return;
   setDrawerOpen(false);
   if (mode === 'paused') resumeRun();
   else startRun();

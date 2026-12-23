@@ -32,7 +32,9 @@ export class SnowAudio {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private sfxBuffers = new Map<SfxKey, AudioBuffer>();
+  private sfxRawBuffers = new Map<SfxKey, ArrayBuffer>();
   private sfxLoading = false;
+  private preloadPromise: Promise<void> | null = null;
 
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
@@ -234,14 +236,42 @@ export class SnowAudio {
     this.loadRealSfxSamples();
   }
 
+  /**
+   * Prefetches all SFX samples (into raw ArrayBuffers for instant Web Audio decode)
+   * and warms browser HTTP cache for studio slope/combat music before the Start screen appears.
+   */
+  preloadAssets(): Promise<void> {
+    if (this.preloadPromise) return this.preloadPromise;
+    const sfxJobs = (Object.keys(SFX_URLS) as SfxKey[]).map((key) =>
+      fetch(SFX_URLS[key])
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((buf) => {
+          if (buf) this.sfxRawBuffers.set(key, buf);
+        })
+        .catch(() => {}),
+    );
+    const musicJobs = Object.values(MUSIC_URLS).map((url) =>
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => {}),
+    );
+    this.preloadPromise = Promise.all([...sfxJobs, ...musicJobs]).then(() => {});
+    return this.preloadPromise;
+  }
+
   private loadRealSfxSamples(): void {
     if (!this.ctx || this.sfxLoading) return;
     this.sfxLoading = true;
     const ctx = this.ctx;
 
     (Object.keys(SFX_URLS) as SfxKey[]).forEach((key) => {
-      fetch(SFX_URLS[key])
-        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('HTTP ' + res.status))))
+      const cached = this.sfxRawBuffers.get(key);
+      const bufPromise = cached
+        ? Promise.resolve(cached.slice(0))
+        : fetch(SFX_URLS[key]).then((res) =>
+            res.ok ? res.arrayBuffer() : Promise.reject(new Error('HTTP ' + res.status)),
+          );
+      bufPromise
         .then((buf) => ctx.decodeAudioData(buf))
         .then((decoded) => {
           this.sfxBuffers.set(key, decoded);

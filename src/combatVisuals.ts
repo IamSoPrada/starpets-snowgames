@@ -203,6 +203,7 @@ export class CombatVisuals {
   private botAsset: LoadedGlbAsset | null = null;
   private weaponTemplates: Partial<Record<WeaponKind, Group>> = {};
   private assetsLoading = false;
+  private assetsReadyPromise: Promise<void> | null = null;
 
   // First-person 3D weapon viewmodel holders mounted to camera
   private vmSlots: Record<WeaponKind, Group>;
@@ -296,58 +297,63 @@ export class CombatVisuals {
    * Lazily loads real PBR GLB weapons (`rifle.glb`, `bazooka.glb`, `grenade.glb`)
    * and clothed human bot rigs (`vanguard.glb`, `michelle.glb`) and hot-swaps them live!
    */
-  ensureAssetsLoaded(sharedGlbCache?: Map<string, LoadedGlbAsset>): void {
-    if (this.assetsLoading) return;
+  ensureAssetsLoaded(sharedGlbCache?: Map<string, LoadedGlbAsset>): Promise<void> {
+    if (this.assetsReadyPromise) return this.assetsReadyPromise;
+    if (this.assetsLoading) return Promise.resolve();
     this.assetsLoading = true;
 
     const gltfLoader = new GLTFLoader();
-    const loadWeap = (kind: WeaponKind, url: string, targetLen: number) => {
-      gltfLoader.load(
-        url,
-        (gltf) => {
-          const tpl = prepareWeaponGlb(gltf.scene, kind, targetLen);
-          this.weaponTemplates[kind] = tpl;
+    const loadWeap = (kind: WeaponKind, url: string, targetLen: number): Promise<void> =>
+      new Promise((resolve) => {
+        gltfLoader.load(
+          url,
+          (gltf) => {
+            const tpl = prepareWeaponGlb(gltf.scene, kind, targetLen);
+            this.weaponTemplates[kind] = tpl;
 
-          // Hot-swap FPS viewmodel slot
-          const slot = this.vmSlots[kind];
-          while (slot.children.length > 0) slot.remove(slot.children[0]);
-          const vmClone = tpl.clone(true);
-          if (kind === 'grenade') {
-            // Subtle dark winter glove cupping the real 3D grenade
-            const glove = new Mesh(
-              new SphereGeometry(0.068, 8, 8),
-              new MeshStandardMaterial({ color: 0x1b222e, roughness: 0.78, metalness: 0.05 }),
-            );
-            glove.scale.set(1.1, 0.85, 1.3);
-            glove.position.set(0.035, -0.055, 0.04);
-            vmClone.add(glove);
-          }
-          slot.add(vmClone);
-
-          // Hot-swap any existing slope weapon pickups of this kind
-          for (const entry of this.pickupMap.values()) {
-            if (entry.kind === kind) {
-              this.refreshPickupIcon(entry.grp, kind);
+            // Hot-swap FPS viewmodel slot
+            const slot = this.vmSlots[kind];
+            while (slot.children.length > 0) slot.remove(slot.children[0]);
+            const vmClone = tpl.clone(true);
+            if (kind === 'grenade') {
+              // Subtle dark winter glove cupping the real 3D grenade
+              const glove = new Mesh(
+                new SphereGeometry(0.068, 8, 8),
+                new MeshStandardMaterial({ color: 0x1b222e, roughness: 0.78, metalness: 0.05 }),
+              );
+              glove.scale.set(1.1, 0.85, 1.3);
+              glove.position.set(0.035, -0.055, 0.04);
+              vmClone.add(glove);
             }
-          }
-        },
-        undefined,
-        () => {},
-      );
-    };
+            slot.add(vmClone);
 
-    loadWeap('rifle', './assets/models/rifle.glb', 0.96);
-    loadWeap('bazooka', './assets/models/bazooka.glb', 0.98);
-    loadWeap('grenade', './assets/models/grenade.glb', 0.17);
+            // Hot-swap any existing slope weapon pickups of this kind
+            for (const entry of this.pickupMap.values()) {
+              if (entry.kind === kind) {
+                this.refreshPickupIcon(entry.grp, kind);
+              }
+            }
+            resolve();
+          },
+          undefined,
+          () => resolve(),
+        );
+      });
+
+    const pRifle = loadWeap('rifle', './assets/models/rifle.glb', 0.96);
+    const pBazooka = loadWeap('bazooka', './assets/models/bazooka.glb', 0.98);
+    const pGrenade = loadWeap('grenade', './assets/models/grenade.glb', 0.17);
 
     // Load Michelle rig for all 5 bots (reusing renderer's glbCache!)
     const url = './assets/models/michelle.glb';
     const cached = sharedGlbCache?.get(url);
+    let pBot: Promise<void>;
     if (cached) {
       this.botAsset = cached;
       this.attachBotGlbs();
+      pBot = Promise.resolve();
     } else {
-      loadGlbAsset(url)
+      pBot = loadGlbAsset(url)
         .then((asset) => {
           sharedGlbCache?.set(url, asset);
           this.botAsset = asset;
@@ -355,6 +361,9 @@ export class CombatVisuals {
         })
         .catch(() => {});
     }
+
+    this.assetsReadyPromise = Promise.all([pRifle, pBazooka, pGrenade, pBot]).then(() => {});
+    return this.assetsReadyPromise;
   }
 
   private attachBotGlbs(): void {

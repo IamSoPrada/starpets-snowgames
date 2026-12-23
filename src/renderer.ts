@@ -429,6 +429,7 @@ export class FreerideRenderer {
   private lastStampS = -999;
   private sunDir = new Vector3(0.84, 0.36, 0.40).normalize();
   private fogColor = new Color(0xc2d5e8);
+  private startupTasks: Array<{ label: string; promise: Promise<void> }> = [];
 
   constructor(canvas: HTMLCanvasElement, initialSkin: RiderSkin) {
     this.activeSkin = initialSkin;
@@ -606,7 +607,32 @@ export class FreerideRenderer {
     this.scene.add(this.ghostTrailMesh);
 
     this.loadAssets();
-    this.setSkin(initialSkin);
+    const initialSkinPromise = this.setSkin(initialSkin);
+    this.startupTasks.push({ label: '3D-персонаж Мишель', promise: initialSkinPromise });
+    // Preload weapon GLBs & attach cached Michelle rig to bots right after character loads (no double fetch!)
+    const weaponsPromise = initialSkinPromise.then(() =>
+      this.combatVisuals.ensureAssetsLoaded(this.glbCache),
+    );
+    this.startupTasks.push({ label: '3D-модели оружия и соперников', promise: weaponsPromise });
+  }
+
+  /**
+   * Resolves once ALL startup 3D models, HDRI, PBR snow/rock/bark textures, and weapon GLBs are loaded.
+   */
+  whenReady(onProgress?: (loaded: number, total: number, label: string) => void): Promise<void> {
+    const tasks = this.startupTasks;
+    const total = tasks.length;
+    let loaded = 0;
+    return Promise.all(
+      tasks.map((t) =>
+        t.promise
+          .catch(() => {})
+          .finally(() => {
+            loaded++;
+            onProgress?.(loaded, total, t.label);
+          }),
+      ),
+    ).then(() => {});
   }
 
   private loadAssets(): void {
@@ -632,22 +658,29 @@ export class FreerideRenderer {
     // 1) Alpine snowy mountain HDRI (IBL lighting + crisp sky + mirror goggles!)
     const pmrem = new PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
-    new RGBELoader().load(
-      './assets/hdri/horn-koppe_snow_1k.hdr',
-      (hdr) => {
-        const envMap = pmrem.fromEquirectangular(hdr).texture;
-        hdr.dispose();
-        pmrem.dispose();
-        this.hdrEnvMap = envMap;
-        this.scene.environment = envMap;
-        this.applyAtmosphere();
-      },
-      undefined,
-      () => pmrem.dispose(),
-    );
+    const hdriPromise = new Promise<void>((resolve) => {
+      new RGBELoader().load(
+        './assets/hdri/horn-koppe_snow_1k.hdr',
+        (hdr) => {
+          const envMap = pmrem.fromEquirectangular(hdr).texture;
+          hdr.dispose();
+          pmrem.dispose();
+          this.hdrEnvMap = envMap;
+          this.scene.environment = envMap;
+          this.applyAtmosphere();
+          resolve();
+        },
+        undefined,
+        () => {
+          pmrem.dispose();
+          resolve();
+        },
+      );
+    });
+    this.startupTasks.push({ label: 'HDRI-освещение и небо', promise: hdriPromise });
 
     // 2) Snow PBR sets (snow_02 packed, snow_03 deep powder)
-    Promise.all([
+    const snowPromise = Promise.all([
       loadTex('./assets/textures/snow_02_diff.jpg', true),
       loadTex('./assets/textures/snow_02_nor.jpg', false),
       loadTex('./assets/textures/snow_02_rough.jpg', false),
@@ -666,9 +699,10 @@ export class FreerideRenderer {
         this.bindTerrainTextures();
       })
       .catch(() => {});
+    this.startupTasks.push({ label: 'PBR-текстуры снега', promise: snowPromise });
 
     // 3) Alpine cliff rock PBR
-    Promise.all([
+    const rockPromise = Promise.all([
       loadTex('./assets/textures/rock_face_03_diff.jpg', true),
       loadTex('./assets/textures/rock_face_03_nor.jpg', false),
       loadTex('./assets/textures/rock_face_03_rough.jpg', false),
@@ -687,9 +721,10 @@ export class FreerideRenderer {
         this.bindTerrainTextures();
       })
       .catch(() => {});
+    this.startupTasks.push({ label: 'Текстуры альпийских скал', promise: rockPromise });
 
     // 4) Rider Gore-Tex fabric weave PBR
-    Promise.all([
+    const fabricPromise = Promise.all([
       loadTex('./assets/textures/fabric_pattern_07_nor.jpg', false),
       loadTex('./assets/textures/fabric_pattern_07_rough.jpg', false),
     ])
@@ -699,9 +734,10 @@ export class FreerideRenderer {
         this.activeGlbRider?.applyFabricMaps(this.fabricMaps);
       })
       .catch(() => {});
+    this.startupTasks.push({ label: 'Материалы экипировки', promise: fabricPromise });
 
     // 5) Pine bark PBR
-    Promise.all([
+    const barkPromise = Promise.all([
       loadTex('./assets/textures/bark_brown_01_diff.jpg', true),
       loadTex('./assets/textures/bark_brown_01_nor.jpg', false),
       loadTex('./assets/textures/bark_brown_01_rough.jpg', false),
@@ -715,9 +751,10 @@ export class FreerideRenderer {
         this.trunkMat.needsUpdate = true;
       })
       .catch(() => {});
+    this.startupTasks.push({ label: 'Текстуры леса', promise: barkPromise });
 
     // 6) CC0 Quaternius snowy alpine pines & boulders
-    loadAlpineEnvAssets()
+    const envPromise = loadAlpineEnvAssets()
       .then((assets) => {
         this.envAssets = assets;
         this.applyAtmosphere();
@@ -736,6 +773,7 @@ export class FreerideRenderer {
         }
       })
       .catch(() => {});
+    this.startupTasks.push({ label: '3D-ёлки и валуны', promise: envPromise });
   }
 
   private bindTerrainTextures(): void {
@@ -2172,7 +2210,7 @@ export class FreerideRenderer {
     return file.name;
   }
 
-  setSkin(skin: RiderSkin): void {
+  setSkin(skin: RiderSkin): Promise<void> {
     this.activeSkin = skin;
     const token = ++this.skinRequestToken;
     this.riderRig.applySkin(skin);
@@ -2180,23 +2218,23 @@ export class FreerideRenderer {
     if (!skin.glbUrl) {
       this.activeGlbUrl = null;
       this.detachGlbRider();
-      return;
+      return Promise.resolve();
     }
 
     const url = skin.glbUrl;
-    // Fast re-tint ONLY if the exact same GLB file is already mounted (e.g. switching Vanguard colorways!)
+    // Fast re-tint ONLY if the exact same GLB file is already mounted (e.g. switching colorways!)
     if (this.activeGlbRider && this.activeGlbUrl === url) {
       this.activeGlbRider.applySkin(skin);
-      return;
+      return Promise.resolve();
     }
 
     const cached = this.glbCache.get(url);
     if (cached) {
       this.attachGlbAsset(cached, skin);
-      return;
+      return Promise.resolve();
     }
 
-    loadGlbAsset(url)
+    return loadGlbAsset(url)
       .then((asset) => {
         this.glbCache.set(url, asset);
         if (token === this.skinRequestToken) {

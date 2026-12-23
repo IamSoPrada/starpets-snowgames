@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>STARPETS SNOWGAMES // Alpine Surf Tour</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -153,8 +153,31 @@
     <!-- Debug overlay (?debug=1) -->
     <pre id="debug" class="debug-box" hidden></pre>
 
+    <!-- Full-Screen Asset Preloader Splash (Visible until ALL 3D models, textures & audio are ready!) -->
+    <section id="overlay-loading" class="overlay-loading" aria-live="polite">
+      <div class="loading-card">
+        <div class="menu-kicker loading-kicker">
+          <span class="kicker-dot"></span>
+          <span>WORLD TOUR · ALPS</span>
+        </div>
+        <div class="game-logo loading-logo">
+          <span class="logo-top">STARPETS</span>
+          <span class="logo-sub">SNOWGAMES</span>
+        </div>
+        <div class="loading-bar-wrap">
+          <div class="loading-bar-track">
+            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          </div>
+          <div class="loading-meta">
+            <span id="loading-status" class="loading-status">Подготовка альпийского склона…</span>
+            <span id="loading-pct" class="loading-pct">0%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Open 3D World Tour Lobby: Left Slide-Out Settings Drawer + Bottom-Center START CTA -->
-    <section id="overlay-start" class="overlay overlay-start">
+    <section id="overlay-start" class="overlay overlay-start" hidden>
       <!-- Top Bar: Floating Arcade Logo on Left + Compact Controls Legend on Right -->
       <div class="lobby-topbar">
         <div class="lobby-brand">
