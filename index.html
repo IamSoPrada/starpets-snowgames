@@ -90,10 +90,11 @@
             <div class="hp-bar"><div class="hp-fill" id="hud-hp-fill"></div></div>
           </div>
 
-          <div class="vital-row metric-boost" id="hud-boost-wrap" hidden>
+          <div class="vital-row metric-boost" id="hud-boost-wrap" role="button" tabindex="0" aria-label="Нитро ускорение" hidden>
             <div class="vital-head">
               <span class="boost-label">⚡ НИТРО</span>
-              <span class="vital-key">SHIFT</span>
+              <span class="vital-key vital-key-kbd">SHIFT</span>
+              <span class="vital-key vital-key-touch">ЖМИ!</span>
             </div>
             <div class="boost-bar"><div class="boost-fill" id="hud-boost-fill"></div></div>
           </div>
@@ -143,6 +144,12 @@
         <span><kbd>Q</kbd> СБРОС</span>
       </div>
     </div>
+
+    <!-- Mobile Touch Ollie / Grab Button (shown on touch devices during play!) -->
+    <button id="btn-touch-jump" class="touch-jump-btn" type="button" hidden aria-label="Прыжок / Олли / Грэб">
+      <span class="jump-icon">⬆</span>
+      <span class="jump-txt">ОЛЛИ</span>
+    </button>
 
     <!-- Mobile Touch Combat Controls (POV Drag-Aim + Fire Trigger + Steer Pads) -->
     <div id="mobile-combat-controls" class="mobile-combat-controls" hidden>

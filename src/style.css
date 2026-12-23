@@ -808,6 +808,30 @@ input {
   box-shadow: 0 2px 0 var(--gold-lip);
 }
 
+.vital-key-touch {
+  display: none;
+}
+
+.metric-boost {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.metric-boost.ready {
+  animation: boostReadyPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes boostReadyPulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.16);
+  }
+}
+
 /* HP Power Bar */
 .metric-hp.low {
   background: linear-gradient(180deg, #c9123a, #7d0622);
@@ -1201,6 +1225,55 @@ input {
   color: rgba(255, 255, 255, 0.92);
 }
 
+/* Mobile Touch Ollie / Grab Button (Bottom-Left) */
+.touch-jump-btn {
+  appearance: none;
+  position: fixed;
+  left: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  width: 68px;
+  height: 68px;
+  border-radius: 22px;
+  border: 3.5px solid var(--white);
+  background: linear-gradient(180deg, var(--gold-top) 0%, var(--gold-mid) 56%, var(--gold-deep) 100%);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  touch-action: none;
+  pointer-events: auto;
+  box-shadow:
+    0 5px 0 var(--gold-lip),
+    0 10px 22px rgba(90, 40, 0, 0.42);
+  transition: transform 0.06s ease, filter 0.08s ease, bottom 0.16s ease;
+}
+
+.touch-jump-btn.combat-shift {
+  bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+}
+
+.touch-jump-btn.pressed,
+.touch-jump-btn:active {
+  transform: translateY(3px) scale(0.95);
+  filter: brightness(1.12);
+  box-shadow: 0 2px 0 var(--gold-lip);
+}
+
+.jump-icon {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.jump-txt {
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
 /* Mobile Touch Combat Controls (Big Glossy Fire Trigger + Steer Pads in POV!) */
 .mobile-combat-controls {
   position: fixed;
@@ -1249,8 +1322,8 @@ input {
 
 .touch-fire-group {
   position: fixed;
-  right: 14px;
-  bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+  right: 12px;
+  bottom: calc(168px + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: flex-end;
   gap: 10px;
@@ -2703,8 +2776,17 @@ body.drag-over::after {
   .hp-num {
     font-size: 12px;
   }
-  .vital-key {
+  .vital-key-kbd {
     display: none;
+  }
+  .metric-boost.ready .vital-key-touch,
+  .metric-boost.active .vital-key-touch {
+    display: inline-block;
+    font-size: 9px;
+    padding: 1px 6px;
+  }
+  .metric-boost {
+    padding: 7px 9px 8px;
   }
   .hp-bar,
   .boost-bar {

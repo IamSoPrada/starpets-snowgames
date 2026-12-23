@@ -90,6 +90,7 @@ const weaponHud = $('weapon-hud');
 const weaponName = $('weapon-name');
 const weaponAmmo = $('weapon-ammo');
 const mobileCombatControls = document.getElementById('mobile-combat-controls');
+const btnTouchJump = document.getElementById('btn-touch-jump');
 const btnTouchFire = document.getElementById('btn-touch-fire');
 const btnTouchDrop = document.getElementById('btn-touch-drop');
 const btnTouchSteerL = document.getElementById('btn-touch-steer-l');
@@ -649,6 +650,7 @@ function loadSeed(nextSeed: number): void {
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
   if (mobileCombatControls) mobileCombatControls.hidden = true;
+  if (btnTouchJump) btnTouchJump.hidden = true;
   dangerBorder.hidden = true;
   updateTitleBadges();
 }
@@ -690,6 +692,7 @@ function openMenu(): void {
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
   if (mobileCombatControls) mobileCombatControls.hidden = true;
+  if (btnTouchJump) btnTouchJump.hidden = true;
   dangerBorder.hidden = true;
   hud.hidden = true;
   overlayStart.hidden = false;
@@ -758,6 +761,7 @@ function startRun(): void {
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
   if (mobileCombatControls) mobileCombatControls.hidden = true;
+  if (btnTouchJump) btnTouchJump.hidden = true;
   dangerBorder.hidden = true;
   mouseAimX = 0;
   mouseAimY = 0;
@@ -1118,6 +1122,54 @@ const clearAimPointer = (e: PointerEvent) => {
 window.addEventListener('pointerup', clearAimPointer);
 window.addEventListener('pointercancel', clearAimPointer);
 
+// Mobile On-Screen Nitro (tap & hold directly on the ⚡ НИТРО bar!) + Ollie/Grab button
+{
+  let boostPtrId: number | null = null;
+  hudBoostWrap.addEventListener('pointerdown', (e) => {
+    if (mode !== 'playing') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') isTouchDevice = true;
+    boostPtrId = e.pointerId;
+    hudBoostWrap.setPointerCapture(e.pointerId);
+    keyBoost = true;
+  });
+  const endBoost = (e: PointerEvent) => {
+    if (e.pointerId !== boostPtrId) return;
+    boostPtrId = null;
+    keyBoost = false;
+  };
+  hudBoostWrap.addEventListener('pointerup', endBoost);
+  hudBoostWrap.addEventListener('pointercancel', endBoost);
+}
+
+if (btnTouchJump) {
+  let jumpPtrId: number | null = null;
+  btnTouchJump.addEventListener('pointerdown', (e) => {
+    if (mode !== 'playing') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') isTouchDevice = true;
+    jumpPtrId = e.pointerId;
+    btnTouchJump.setPointerCapture(e.pointerId);
+    btnTouchJump.classList.add('pressed');
+    keyJump = true;
+    jumpQueued = true;
+    if (!movedYet) {
+      movedYet = true;
+      firstHint.hidden = true;
+    }
+  });
+  const endJump = (e: PointerEvent) => {
+    if (e.pointerId !== jumpPtrId) return;
+    jumpPtrId = null;
+    btnTouchJump.classList.remove('pressed');
+    keyJump = false;
+  };
+  btnTouchJump.addEventListener('pointerup', endJump);
+  btnTouchJump.addEventListener('pointercancel', endJump);
+}
+
 // Mobile On-Screen Combat Fire, Drop & POV Steer Buttons
 if (btnTouchFire) {
   let firePtrId: number | null = null;
@@ -1288,7 +1340,10 @@ function tick(now: number): void {
 
       if (sim.boostPickupCount > lastBoostPickupCount) {
         lastBoostPickupCount = sim.boostPickupCount;
-        showBannerToast('⚡ НИТРО +50%', 'удерживай SHIFT для ускорения', false, 1600);
+        const boostTip = isTouchDevice
+          ? 'удерживай ⚡ НИТРО справа для ускорения'
+          : 'удерживай SHIFT для ускорения';
+        showBannerToast('⚡ НИТРО +50%', boostTip, false, 1600);
       }
 
       if (isJumps && sim.lastCrystalId !== lastCrystalId) {
@@ -1492,12 +1547,17 @@ function tick(now: number): void {
       hudBoostWrap.classList.toggle('active', sim.boostActive);
     }
 
-    // Combat FPS Crosshair, Weapon HUD & Mobile Touch Fire/Steer Controls
+    // Combat FPS Crosshair, Weapon HUD & Mobile Touch Fire/Steer/Jump Controls
     const showCombatHud = mode === 'playing' && combat.active && combat.activeWeapon !== null;
+    const showTouchUi = isTouchDevice || window.innerWidth <= 900;
     fpsCrosshair.hidden = !showCombatHud;
     weaponHud.hidden = !showCombatHud;
     if (mobileCombatControls) {
-      mobileCombatControls.hidden = !(showCombatHud && (isTouchDevice || window.innerWidth <= 900));
+      mobileCombatControls.hidden = !(showCombatHud && showTouchUi);
+    }
+    if (btnTouchJump) {
+      btnTouchJump.hidden = !(mode === 'playing' && showTouchUi && gameMode !== 'race');
+      btnTouchJump.classList.toggle('combat-shift', showCombatHud);
     }
     if (showCombatHud && combat.activeWeapon) {
       const spec = WEAPON_SPECS[combat.activeWeapon];
