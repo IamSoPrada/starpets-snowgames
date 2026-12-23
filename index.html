@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>STARPETS SNOWGAMES // Alpine Surf Tour</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Russo+One&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game" aria-label="Alpine freeride snowboard canvas"></canvas>
+
+    <!-- Invisible touch / trackpad split zones -->
+    <div id="touch-left" class="touch-zone" aria-hidden="true"></div>
+    <div id="touch-right" class="touch-zone" aria-hidden="true"></div>
+
+    <!-- Subway-Surfers-Inspired Vibrant Arcade HUD -->
+    <header id="hud" class="hud" hidden>
+      <!-- Top-Left: Distance/Time, Score, KO, Ghost Delta -->
+      <div class="hud-top-left">
+        <div class="hud-tile tile-primary">
+          <span class="tile-tag" id="hud-time-tag">ЗАЕЗД</span>
+          <span class="value" id="hud-time">0.00</span><span class="unit" id="hud-time-unit">s</span>
+        </div>
+        <div class="hud-tile tile-score" id="hud-score-wrap">
+          <span class="tile-tag">★ ОЧКИ</span>
+          <span class="value" id="hud-score">0</span><span class="unit">pts</span>
+        </div>
+        <div class="hud-tile tile-crystals" id="hud-crystals-wrap" hidden>
+          <span class="tile-tag">💎</span>
+          <span class="value" id="hud-crystals">0</span><span class="unit" id="hud-crystals-total">/27</span>
+        </div>
+        <div class="hud-tile tile-ko" id="hud-ko-wrap" hidden>
+          <span class="tile-tag">💥 KO</span>
+          <span class="value" id="hud-ko">0</span><span class="unit"></span>
+        </div>
+        <div class="metric-delta" id="hud-delta" hidden></div>
+      </div>
+
+      <!-- Top-Center: Race Track Progress OR Free-Ride Word Hunt Mission -->
+      <div class="hud-top-center">
+        <div class="progress-track" id="progress-track" aria-hidden="true">
+          <div class="progress-ghost" id="progress-ghost" hidden></div>
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div id="track-zone-pill" class="track-zone-pill" hidden>✓ В СТВОРЕ ТРАССЫ · +ОЧКИ</div>
+        <div id="word-hunt-hud" class="word-hunt-hud" hidden>
+          <div class="wh-head">
+            <span class="wh-title">★ МИССИЯ: СОБЕРИ БУКВЫ</span>
+            <span id="wh-count" class="wh-count">0 / 17</span>
+          </div>
+          <div id="wh-letters" class="wh-letters"></div>
+        </div>
+      </div>
+
+      <!-- Top-Right: Chunky Glossy Quick-Action Pills -->
+      <div class="hud-top-right">
+        <button id="btn-menu" class="hud-btn hud-btn-pause" type="button" title="Меню и выбор скина (Esc)">
+          <span class="btn-key">ESC</span> МЕНЮ
+        </button>
+        <button id="btn-night-hud" class="hud-btn" type="button" title="День / Ночь (N)">
+          <span class="btn-key">N</span> <span id="night-hud-label">ДЕНЬ</span>
+        </button>
+        <button id="btn-cam" class="hud-btn" type="button" title="Камера: Chase / GoPro POV / Drone (V)">
+          <span class="btn-key">V</span> <span id="cam-label">CHASE</span>
+        </button>
+        <button id="btn-audio" class="hud-btn" type="button" title="Музыка и звук (M)">
+          <span class="btn-key">M</span> <span id="audio-label">MUTE</span>
+        </button>
+        <button id="btn-restart-top" class="hud-btn hud-btn-icon" type="button" title="Заново (R)">
+          ↻
+        </button>
+      </div>
+
+      <!-- Bottom-Right: Arcade Speedometer + HP & Nitro Powerup Bars -->
+      <div class="hud-bottom-right">
+        <div class="vitals-stack">
+          <div class="vital-row metric-hp" id="hud-hp-wrap" hidden>
+            <div class="vital-head">
+              <span class="hp-label">❤ ЖИЗНИ</span>
+              <span class="hp-num" id="hud-hp-num">100</span>
+            </div>
+            <div class="hp-bar"><div class="hp-fill" id="hud-hp-fill"></div></div>
+          </div>
+
+          <div class="vital-row metric-boost" id="hud-boost-wrap" hidden>
+            <div class="vital-head">
+              <span class="boost-label">⚡ НИТРО</span>
+              <span class="vital-key">SHIFT</span>
+            </div>
+            <div class="boost-bar"><div class="boost-fill" id="hud-boost-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="speedo-panel">
+          <div class="speedo-readout">
+            <span class="speedo-val" id="hud-speed">0</span>
+            <span class="speedo-unit">КМ/Ч</span>
+          </div>
+          <div class="speedo-bar-track">
+            <div class="speedo-bar-fill" id="hud-speed-bar"></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Red pulsing screen border warning when an enemy bot locks onto the player -->
+    <div id="danger-border" class="danger-border" hidden aria-hidden="true">
+      <div id="danger-pill" class="danger-pill" hidden>⚠ ПРИЦЕЛ</div>
+    </div>
+
+    <!-- Arcade FPS Combat Crosshair -->
+    <div id="fps-crosshair" class="fps-crosshair" hidden>
+      <div class="ch-tick ch-t"></div>
+      <div class="ch-tick ch-b"></div>
+      <div class="ch-tick ch-l"></div>
+      <div class="ch-tick ch-r"></div>
+      <div class="ch-ring"></div>
+      <div class="ch-dot"></div>
+      <div id="ch-hit" class="ch-hit" hidden>✕</div>
+      <div id="ch-lock" class="ch-lock" hidden>LOCKED</div>
+    </div>
+
+    <!-- Bottom-Center Chunky Active Weapon Badge -->
+    <div id="weapon-hud" class="weapon-hud" hidden>
+      <div class="weapon-accent"></div>
+      <div class="weapon-info">
+        <span class="weapon-sub">ОРУЖИЕ</span>
+        <span id="weapon-name" class="weapon-name">БАЗУКА</span>
+      </div>
+      <div class="weapon-ammo-box">
+        <span id="weapon-ammo" class="weapon-ammo">3</span>
+      </div>
+      <div class="weapon-hint">
+        <span><kbd>ЛКМ</kbd>/<kbd>F</kbd> ОГОНЬ</span>
+        <span><kbd>Q</kbd> СБРОС</span>
+      </div>
+    </div>
+
+    <!-- Bouncy Sticker Airborne Trick & KO Banner -->
+    <div id="trick-banner" class="trick-banner" hidden>
+      <div id="trick-label" class="trick-label"></div>
+      <div id="trick-pts" class="trick-pts"></div>
+    </div>
+
+    <!-- Debug overlay (?debug=1) -->
+    <pre id="debug" class="debug-box" hidden></pre>
+
+    <!-- Open 3D World Tour Lobby: Left Slide-Out Settings Drawer + Bottom-Center START CTA -->
+    <section id="overlay-start" class="overlay overlay-start">
+      <!-- Top Bar: Floating Arcade Logo on Left + Compact Controls Legend on Right -->
+      <div class="lobby-topbar">
+        <div class="lobby-brand">
+          <div class="menu-kicker">
+            <span class="kicker-dot"></span>
+            <span>WORLD TOUR · ALPS</span>
+          </div>
+          <h1 class="game-logo">
+            <span class="logo-top">STARPETS</span>
+            <span class="logo-sub">SNOWGAMES</span>
+          </h1>
+          <div id="ghost-badge" class="status-strip" hidden></div>
+        </div>
+
+        <div class="controls-legend">
+          <span><kbd>A</kbd><kbd>D</kbd> КАРВ / СПИН</span>
+          <span><kbd>SPACE</kbd> ОЛЛИ / ГРЭБ</span>
+          <span><kbd>SHIFT</kbd> НИТРО</span>
+          <span><kbd>W</kbd><kbd>S</kbd> САЛЬТО</span>
+          <span><kbd>ЛКМ</kbd>/<kbd>F</kbd> ОГОНЬ</span>
+          <span><kbd>T</kbd> ТРАНСПОРТ</span>
+          <span><kbd>V</kbd> КАМЕРА</span>
+          <span><kbd>B</kbd> СЕЗОН</span>
+          <span><kbd>N</kbd> НОЧЬ</span>
+          <span><kbd>M</kbd> МУЗЫКА</span>
+        </div>
+      </div>
+
+      <!-- Left-Edge Collapsible Vertical Settings Drawer (Closed by default, protruding flag tab!) -->
+      <aside id="menu-drawer" class="menu-drawer" aria-label="Настройки игры">
+        <div class="menu-shell">
+          <div class="drawer-header">
+            <span class="drawer-title">⚙ НАСТРОЙКИ ЗАЕЗДА</span>
+            <button id="btn-drawer-close" class="drawer-close" type="button" title="Свернуть панель">✕</button>
+          </div>
+
+          <div class="menu-body">
+            <div class="menu-section">
+              <div class="section-label"><span>ВЫБЕРИ РЕЖИМ</span></div>
+              <div class="mode-grid" role="tablist" aria-label="Режим игры">
+                <button id="btn-mode-race" class="mode-card active" type="button">
+                  <span class="mode-num mode-num-1">01</span>
+                  <span class="mode-meta">
+                    <strong>ЗАЕЗД 720 М</strong>
+                    <small>Чистая S-трасса · Створ · Призрак</small>
+                  </span>
+                </button>
+                <button id="btn-mode-endless" class="mode-card" type="button">
+                  <span class="mode-num mode-num-2">02</span>
+                  <span class="mode-meta">
+                    <strong>СВОБОДНЫЙ СКЛОН</strong>
+                    <small>Трюки · Нитро · Буквы STARPETS</small>
+                  </span>
+                </button>
+                <button id="btn-mode-combat" class="mode-card" type="button">
+                  <span class="mode-num mode-num-3">03</span>
+                  <span class="mode-meta">
+                    <strong>ПОГОНЯ С БОТАМИ</strong>
+                    <small>5 соперников · Оружие · FPS-бой</small>
+                  </span>
+                </button>
+                <button id="btn-mode-jumps" class="mode-card" type="button">
+                  <span class="mode-num mode-num-4">04</span>
+                  <span class="mode-meta">
+                    <strong>ТРАМПЛИНЫ</strong>
+                    <small>3 мега-трамплина · Кристаллы</small>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div class="menu-section">
+              <div class="section-label"><span>КАРТА / СКЛОН</span></div>
+              <button id="btn-seed" class="btn-slope btn-slope-wide" type="button">Склон #1</button>
+            </div>
+
+            <div class="menu-section">
+              <div class="section-label">
+                <span>ТРАНСПОРТ</span>
+                <strong id="vehicle-active-name" class="section-val">Сноуборд</strong>
+              </div>
+              <div class="veh-row">
+                <button id="btn-veh-snowboard" class="env-chip veh-chip active" type="button">🏂 БОРД</button>
+                <button id="btn-veh-skis" class="env-chip veh-chip" type="button">⛷ ЛЫЖИ</button>
+                <button id="btn-veh-bobsled" class="env-chip veh-chip" type="button">🛷 БОБСЛЕЙ</button>
+              </div>
+            </div>
+
+            <div class="menu-section">
+              <div class="section-label">
+                <span>СЕЗОН И ПОГОДА</span>
+                <strong id="env-active-name" class="section-val">Зима · День</strong>
+              </div>
+              <div class="env-row">
+                <button id="btn-season-winter" class="env-chip env-winter active" type="button">❄ ЗИМА</button>
+                <button id="btn-season-spring" class="env-chip env-spring" type="button">🌿 ВЕСНА</button>
+                <button id="btn-season-summer" class="env-chip env-summer" type="button">☀ ЛУГА</button>
+                <button id="btn-toggle-night" class="env-chip env-night" type="button" title="Переключить ночь (N)">
+                  🌙 НОЧЬ
+                </button>
+              </div>
+            </div>
+
+            <div class="menu-section">
+              <div class="section-label">
+                <span>РАЙДЕР · МИШЕЛЬ</span>
+                <strong id="skin-active-name" class="section-val">Мишель · Классика</strong>
+              </div>
+              <div class="loadout-row">
+                <div id="skin-list" class="skin-list"></div>
+                <label class="tactical-chip" title="Загрузить свой rigged .glb (Mixamo / Ready Player Me)">
+                  + GLB
+                  <input id="input-glb" type="file" accept=".glb,.gltf" hidden />
+                </label>
+                <button id="btn-stance" class="tactical-chip" type="button" title="Стойка Regular/Goofy (G)">
+                  REG
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Protruding Left-Edge Flag Tab to Slide Out / Tuck Away Settings -->
+        <button
+          id="btn-drawer-tab"
+          class="drawer-tab"
+          type="button"
+          aria-expanded="false"
+          aria-controls="menu-drawer"
+          title="Настроить режим, карту и транспорт"
+        >
+          <span class="drawer-tab-icon">⚙</span>
+          <span class="drawer-tab-label">НАСТРОЙКИ</span>
+          <span id="drawer-tab-arrow" class="drawer-tab-arrow">▸</span>
+        </button>
+      </aside>
+
+      <!-- Bottom-Center: ONLY the Iconic Bouncy Green START Button! -->
+      <div class="start-dock">
+        <button id="btn-start" class="btn-cta btn-cta-hero" type="button">Старт</button>
+      </div>
+    </section>
+
+    <!-- Playful Active Hint Before First Input -->
+    <div id="first-hint" class="first-hint" hidden>
+      <span class="hint-pill"><kbd>A</kbd> / <kbd>D</kbd> карвинг и спин</span>
+      <span class="hint-pill"><kbd>SPACE</kbd> олли / грэб</span>
+      <span class="hint-pill"><kbd>SHIFT</kbd> нитро</span>
+    </div>
+
+    <!-- Arcade Game Over Popup (Combat mode when HP hits 0) -->
+    <section id="overlay-gameover" class="overlay overlay-modal" hidden>
+      <div class="debrief-card debrief-danger">
+        <div class="debrief-banner">
+          <div class="eyebrow">ПОГОНЯ ОКОНЧЕНА!</div>
+          <h2 class="debrief-title danger-text">ВЫБИТ!</h2>
+        </div>
+        <div class="debrief-body">
+          <p class="debrief-sub">Соперники успели поймать тебя. Уклоняйся кантом и прыжками, чтобы жизни успевали восстанавливаться!</p>
+          <div class="stat-grid">
+            <div class="stat-cell">
+              <span class="stat-lbl">ДИСТАНЦИЯ</span>
+              <strong id="go-dist" class="stat-val">0 м</strong>
+            </div>
+            <div class="stat-cell stat-cell-gold">
+              <span class="stat-lbl">★ ОЧКИ</span>
+              <strong id="go-score" class="stat-val accent-ice">0 pts</strong>
+            </div>
+            <div class="stat-cell stat-cell-coral">
+              <span class="stat-lbl">💥 НОКАУТЫ</span>
+              <strong id="go-ko" class="stat-val accent-blaze">0 KO</strong>
+            </div>
+          </div>
+          <div class="debrief-actions">
+            <button id="btn-go-retry" class="btn-cta" type="button">ЕЩЁ РАЗ! (R)</button>
+            <button id="btn-go-menu" class="btn-slope" type="button">МЕНЮ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Arcade Finish Celebration Popup (Race mode) -->
+    <section id="overlay-finish" class="overlay overlay-modal" hidden>
+      <div class="debrief-card">
+        <div class="debrief-banner">
+          <div class="eyebrow" id="finish-eyebrow">ФИНИШ!</div>
+          <div class="finish-time">
+            <span id="finish-time-val">0.00</span><span class="finish-unit">S</span>
+          </div>
+        </div>
+        <div class="debrief-body">
+          <div class="finish-stats">
+            <span id="finish-delta" class="badge" hidden></span>
+            <span id="finish-pb" class="badge badge-pb" hidden>★ НОВЫЙ РЕКОРД!</span>
+            <span id="finish-powder" class="badge badge-muted"></span>
+          </div>
+          <div class="debrief-actions">
+            <button id="btn-retry" class="btn-cta" type="button">ЕЩЁ РАЗ! (R)</button>
+            <button id="btn-finish-menu" class="btn-slope btn-blue" type="button">МЕНЮ</button>
+            <button id="btn-next-seed" class="btn-slope" type="button">СКЛОН +</button>
+          </div>
+          <div class="share-row">
+            <button id="btn-copy-url" class="btn-ghost" type="button">🔗 СКОПИРОВАТЬ URL ПРИЗРАКА</button>
+            <span id="url-meta" class="url-meta"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
