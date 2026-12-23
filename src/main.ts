@@ -89,6 +89,15 @@ const dangerPill = $('danger-pill');
 const weaponHud = $('weapon-hud');
 const weaponName = $('weapon-name');
 const weaponAmmo = $('weapon-ammo');
+const mobileCombatControls = document.getElementById('mobile-combat-controls');
+const btnTouchFire = document.getElementById('btn-touch-fire');
+const btnTouchDrop = document.getElementById('btn-touch-drop');
+const btnTouchSteerL = document.getElementById('btn-touch-steer-l');
+const btnTouchSteerR = document.getElementById('btn-touch-steer-r');
+let isTouchDevice =
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0 ||
+  window.matchMedia?.('(pointer: coarse)').matches === true;
 const overlayLoading = document.getElementById('overlay-loading');
 const loadingBarFill = document.getElementById('loading-bar-fill');
 const loadingStatus = document.getElementById('loading-status');
@@ -639,6 +648,7 @@ function loadSeed(nextSeed: number): void {
   trickBanner.hidden = true;
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
+  if (mobileCombatControls) mobileCombatControls.hidden = true;
   dangerBorder.hidden = true;
   updateTitleBadges();
 }
@@ -679,6 +689,7 @@ function openMenu(): void {
   trickBanner.hidden = true;
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
+  if (mobileCombatControls) mobileCombatControls.hidden = true;
   dangerBorder.hidden = true;
   hud.hidden = true;
   overlayStart.hidden = false;
@@ -746,6 +757,7 @@ function startRun(): void {
   trickBanner.hidden = true;
   fpsCrosshair.hidden = true;
   weaponHud.hidden = true;
+  if (mobileCombatControls) mobileCombatControls.hidden = true;
   dangerBorder.hidden = true;
   mouseAimX = 0;
   mouseAimY = 0;
@@ -1043,7 +1055,8 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (mode !== 'playing' || !combat.active || !combat.activeWeapon) return;
+  if (mode !== 'playing') return;
+  if (CAM_MODES[camIdx] !== 'pov' && !(combat.active && combat.activeWeapon)) return;
   mouseAimX = Math.max(-1, Math.min(1, (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1));
   mouseAimY = Math.max(-1, Math.min(1, (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1));
 });
@@ -1060,7 +1073,114 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 0) fireHeld = false;
 });
 
+// Mobile POV Touch-Drag Aiming (drag anywhere on screen to aim crosshair directly in finger direction!)
+let aimPointerId: number | null = null;
+let aimLastX = 0;
+let aimLastY = 0;
+
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      isTouchDevice = true;
+    }
+    if (mode !== 'playing' || CAM_MODES[camIdx] !== 'pov') return;
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, label, input')) return;
+    if (aimPointerId === null) {
+      aimPointerId = e.pointerId;
+      aimLastX = e.clientX;
+      aimLastY = e.clientY;
+    }
+  },
+  { passive: true },
+);
+
+window.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.pointerId !== aimPointerId || mode !== 'playing' || CAM_MODES[camIdx] !== 'pov') return;
+    const dx = e.clientX - aimLastX;
+    const dy = e.clientY - aimLastY;
+    aimLastX = e.clientX;
+    aimLastY = e.clientY;
+    const scale = 2.7 / Math.max(240, Math.min(window.innerWidth, window.innerHeight));
+    mouseAimX = Math.max(-1, Math.min(1, mouseAimX + dx * scale));
+    mouseAimY = Math.max(-1, Math.min(1, mouseAimY + dy * scale));
+  },
+  { passive: true },
+);
+
+const clearAimPointer = (e: PointerEvent) => {
+  if (e.pointerId === aimPointerId) aimPointerId = null;
+};
+window.addEventListener('pointerup', clearAimPointer);
+window.addEventListener('pointercancel', clearAimPointer);
+
+// Mobile On-Screen Combat Fire, Drop & POV Steer Buttons
+if (btnTouchFire) {
+  let firePtrId: number | null = null;
+  btnTouchFire.addEventListener('pointerdown', (e) => {
+    if (mode !== 'playing' || !combat.active || !combat.activeWeapon) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isTouchDevice = true;
+    firePtrId = e.pointerId;
+    btnTouchFire.setPointerCapture(e.pointerId);
+    btnTouchFire.classList.add('pressed');
+    fireQueued = true;
+    fireHeld = true;
+  });
+  const endFire = (e: PointerEvent) => {
+    if (e.pointerId !== firePtrId) return;
+    firePtrId = null;
+    btnTouchFire.classList.remove('pressed');
+    fireHeld = false;
+  };
+  btnTouchFire.addEventListener('pointerup', endFire);
+  btnTouchFire.addEventListener('pointercancel', endFire);
+}
+
+btnTouchDrop?.addEventListener('pointerdown', (e) => {
+  if (mode !== 'playing' || !combat.active || !combat.activeWeapon) return;
+  e.preventDefault();
+  e.stopPropagation();
+  dropWeaponQueued = true;
+});
+
+function bindTouchSteerBtn(btn: HTMLElement | null, side: 'left' | 'right'): void {
+  if (!btn) return;
+  let ptrId: number | null = null;
+  btn.addEventListener('pointerdown', (e) => {
+    if (mode !== 'playing') return;
+    e.preventDefault();
+    e.stopPropagation();
+    ptrId = e.pointerId;
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add('pressed');
+    if (side === 'left') ptrLeft = true;
+    else ptrRight = true;
+    if (!movedYet) {
+      movedYet = true;
+      firstHint.hidden = true;
+    }
+  });
+  const endSteer = (e: PointerEvent) => {
+    if (e.pointerId !== ptrId) return;
+    ptrId = null;
+    btn.classList.remove('pressed');
+    if (side === 'left') ptrLeft = false;
+    else ptrRight = false;
+  };
+  btn.addEventListener('pointerup', endSteer);
+  btn.addEventListener('pointercancel', endSteer);
+}
+bindTouchSteerBtn(btnTouchSteerL, 'left');
+bindTouchSteerBtn(btnTouchSteerR, 'right');
+
 window.addEventListener('blur', () => {
+  aimPointerId = null;
   keyLeft = false;
   keyRight = false;
   keyFlipFront = false;
@@ -1087,7 +1207,11 @@ function bindZone(el: HTMLElement, side: 'left' | 'right'): void {
   };
   el.addEventListener('pointerdown', (e) => {
     if (mode !== 'playing') return;
-    if (e.pointerType === 'mouse' && combat.active && combat.activeWeapon) return;
+    // When holding a weapon in POV: mouse clicks shoot, and touch drags aim the crosshair
+    // (carving uses the dedicated bottom-left ◀ / ▶ touch buttons so aiming never jerks the board!)
+    if (combat.active && combat.activeWeapon && (e.pointerType === 'mouse' || CAM_MODES[camIdx] === 'pov')) {
+      return;
+    }
     e.preventDefault();
     activeIds.add(e.pointerId);
     el.setPointerCapture(e.pointerId);
@@ -1245,7 +1369,10 @@ function tick(now: number): void {
             savedCamIdxBeforeWeapon = camIdx;
             setCameraIndex(CAM_MODES.indexOf('pov'));
           }
-          showBannerToast(`${spec.name} · ВИД ОТ 1-ГО ЛИЦА`, `${spec.ammo} зарядов · ЛКМ или F — огонь`);
+          const fireTip = isTouchDevice
+            ? `${spec.ammo} зарядов · води пальцем для прицела · жми 🎯 ОГОНЬ`
+            : `${spec.ammo} зарядов · ЛКМ или F — огонь`;
+          showBannerToast(`${spec.name} · ВИД ОТ 1-ГО ЛИЦА`, fireTip);
         }
         if (cev.firedWeapon) {
           audio.playWeaponFire(cev.firedWeapon);
@@ -1365,10 +1492,13 @@ function tick(now: number): void {
       hudBoostWrap.classList.toggle('active', sim.boostActive);
     }
 
-    // Combat FPS Crosshair & Weapon HUD
+    // Combat FPS Crosshair, Weapon HUD & Mobile Touch Fire/Steer Controls
     const showCombatHud = mode === 'playing' && combat.active && combat.activeWeapon !== null;
     fpsCrosshair.hidden = !showCombatHud;
     weaponHud.hidden = !showCombatHud;
+    if (mobileCombatControls) {
+      mobileCombatControls.hidden = !(showCombatHud && (isTouchDevice || window.innerWidth <= 900));
+    }
     if (showCombatHud && combat.activeWeapon) {
       const spec = WEAPON_SPECS[combat.activeWeapon];
       weaponName.textContent = spec.name;

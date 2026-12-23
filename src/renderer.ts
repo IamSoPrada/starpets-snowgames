@@ -2671,8 +2671,8 @@ export class FreerideRenderer {
 
       const lookS = state.s + 24;
       const hasWeapon = Boolean(combatState?.active && combatState.activeWeapon);
-      const aimOffX = hasWeapon ? aimNdcX * 9.5 : 0;
-      const aimOffY = hasWeapon ? -aimNdcY * 3.8 : 0;
+      const aimOffX = aimNdcX * (hasWeapon ? 11.5 : 7.5);
+      const aimOffY = -aimNdcY * (hasWeapon ? 4.8 : 3.0);
       const lookX = wx + Math.sin(state.heading) * 14 + state.bank * (hasWeapon ? 2.0 : 3.6) + aimOffX;
       const ahead = sampleTerrain(params, lookX, lookS, undefined, isEndless);
       this.camera.lookAt(lookX, ahead.y + (hasWeapon ? 1.05 : 0.6) + aimOffY, -lookS);
